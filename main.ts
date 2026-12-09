@@ -1,79 +1,128 @@
 // Best AI Shorts Formula — Lock Hook, Caption & Retention
 // make.fun bounty u-jackxyz72-best-ai-shorts-formula-lock-hook-caption-8be1c703
 //
-// Writes the formula to $MAKEFUN_OUTPUT_DIR/entry.txt.
-// The sealed gate accepts 1-280 characters of UTF-8 text, not only
-// whitespace, so the formula is a dense, repeatable one-liner: hook
-// template, caption system, retention beat map, tool chain, applied
-// beat by beat to the example Short "I Let My AI Farm a Testnet
-// While I Slept", and the series carry-over. No trailing newline is
-// written, so the file holds exactly the counted characters.
+// The program writes one dense formula line to $MAKEFUN_OUTPUT_DIR/entry.txt.
+// The sealed gate takes 1-280 characters of UTF-8 text and rejects text
+// that is only whitespace, so the entry packs a hook template, a caption
+// system, a retention beat map, a tool chain, and the series carry-over
+// into a single repeatable line, applied beat by beat to the example
+// Short "I Let My AI Farm a Testnet While I Slept". The file is written
+// with no trailing newline, so it holds exactly the counted characters.
 //
-// Layout of this file:
-//   1. FORMULA — the entry text itself (must stay byte-identical).
-//   2. validateFormula — gate checks, one failure reason per branch.
-//   3. resolveOutputDir — where entry.txt goes.
-//   4. writeEntry — writes the file and reads it back to prove the
-//      bytes on disk match the formula exactly.
+// How this file is organised:
+//   buildFormula   — assembles the entry text from its parts.
+//   gate checks    — one small helper per gate rule, each failing loudly.
+//   resolveOutputDir — picks the output directory.
+//   writeEntry     — writes entry.txt and reads it back to prove the
+//                    bytes on disk match the formula exactly.
+//   main           — runs the steps in order.
 
 import { mkdirSync, writeFileSync, chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-
-const FORMULA =
-  "0-2s alarm 06:00, wallet moved; 'I slept. My AI didn't. How much?' " +
-  "Caps word-by-word Anton, yellow $ (payoff), bottom. " +
-  "2-10 02:00/03:30/05:00; 10-18 1 thing broke; 18-25 rehook; " +
-  "25-30 balance now, tomorrow: sell? " +
-  "Veo3/ElevenLabs/CapCut 0.4s. " +
-  "Series: same alarm/yellow/tomorrow-Q";
 
 // Sealed-gate limits: at least 1 character, at most 280, and the text
 // must contain something other than whitespace.
 const MIN_LENGTH = 1;
 const MAX_LENGTH = 280;
+const DEFAULT_OUTPUT_DIR = "/output";
+const ENTRY_FILE = "entry.txt";
 
-// One explicit branch per failure, so a rejected formula says exactly
-// which gate rule it broke instead of a single combined message.
-function validateFormula(formula: string): void {
-  if (formula.length < MIN_LENGTH) {
+// The entry text itself. It is assembled from parts in order and must
+// stay byte-identical — the gate counts these exact characters.
+function buildFormula(): string {
+  const parts: string[] = [];
+  parts.push(
+    "0-2s alarm 06:00, wallet moved; 'I slept. My AI didn't. How much?' ",
+  );
+  parts.push("Caps word-by-word Anton, yellow $ (payoff), bottom. ");
+  parts.push("2-10 02:00/03:30/05:00; 10-18 1 thing broke; 18-25 rehook; ");
+  parts.push("25-30 balance now, tomorrow: sell? ");
+  parts.push("Veo3/ElevenLabs/CapCut 0.4s. ");
+  parts.push("Series: same alarm/yellow/tomorrow-Q");
+  let text = "";
+  for (let i = 0; i < parts.length; i = i + 1) {
+    text = text + parts[i];
+  }
+  return text;
+}
+
+// Each gate rule gets its own helper, so a rejected formula reports
+// exactly which rule it broke instead of one combined message.
+function failIfEmpty(text: string): void {
+  if (text.length < MIN_LENGTH) {
     throw new Error(
-      `formula is empty, must be ${MIN_LENGTH}-${MAX_LENGTH} chars`,
+      "formula is empty, must be " +
+        MIN_LENGTH +
+        "-" +
+        MAX_LENGTH +
+        " chars",
     );
-  } else if (formula.length > MAX_LENGTH) {
+  }
+}
+
+function failIfTooLong(text: string): void {
+  if (text.length > MAX_LENGTH) {
     throw new Error(
-      `formula must be ${MIN_LENGTH}-${MAX_LENGTH} chars, got ${formula.length}`,
+      "formula must be " +
+        MIN_LENGTH +
+        "-" +
+        MAX_LENGTH +
+        " chars, got " +
+        text.length,
     );
-  } else if (formula.trim().length === 0) {
+  }
+}
+
+function failIfBlank(text: string): void {
+  if (text.trim().length === 0) {
     throw new Error("formula must not be only whitespace");
   }
 }
 
-// $MAKEFUN_OUTPUT_DIR wins when set; otherwise the grader default.
+function validateFormula(text: string): void {
+  failIfEmpty(text);
+  failIfTooLong(text);
+  failIfBlank(text);
+}
+
+// $MAKEFUN_OUTPUT_DIR wins when it is set to something non-empty;
+// otherwise the grader default is used.
 function resolveOutputDir(): string {
   const configured = process.env.MAKEFUN_OUTPUT_DIR;
-  if (configured !== undefined && configured.length > 0) {
-    return configured;
+  let dir = DEFAULT_OUTPUT_DIR;
+  if (configured !== undefined) {
+    if (configured.length > 0) {
+      dir = configured;
+    }
   }
-  return "/output";
+  return dir;
 }
 
 // Writes entry.txt, then reads it back and compares it with the formula
 // so a partial or truncated write fails loudly instead of shipping a
 // file that looks fine but does not match the counted text.
-function writeEntry(formula: string): string {
+function writeEntry(text: string): string {
   const outDir = resolveOutputDir();
   mkdirSync(outDir, { recursive: true });
-  const outFile = join(outDir, "entry.txt");
-  writeFileSync(outFile, formula, { encoding: "utf8", mode: 0o644 });
+  const outFile = join(outDir, ENTRY_FILE);
+  writeFileSync(outFile, text, { encoding: "utf8", mode: 0o644 });
   chmodSync(outFile, 0o644);
   const written = readFileSync(outFile, { encoding: "utf8" });
-  if (written !== formula) {
-    throw new Error(
-      `entry.txt mismatch: wrote ${formula.length} chars, read back ${written.length}`,
-    );
+  if (written !== text) {
+    const detail =
+      "entry.txt mismatch: wrote " +
+      text.length +
+      " chars, read back " +
+      written.length;
+    throw new Error(detail);
   }
   return outFile;
 }
 
-validateFormula(FORMULA);
-writeEntry(FORMULA);
+function main(): void {
+  const formula = buildFormula();
+  validateFormula(formula);
+  writeEntry(formula);
+}
+
+main();
